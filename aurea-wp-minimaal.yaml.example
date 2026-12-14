@@ -805,6 +805,32 @@ number:
       sorting_group_id: grp_instellingen
       sorting_weight: 5
 
+  # Dode zone rond het aanvoerdoel: zolang de (gemiddelde) aanvoer binnen
+  # ±deze waarde van het doel zit, blijft de stand staan. Eén stand verschuift
+  # de aanvoer al gauw 1-1,5 °C. Is de zone smaller, dan past geen enkele stand
+  # en pendelt de unit tussen twee standen. In modus kamertemperatuur vangt de
+  # kamerinvloed (en de kamer-nastelling) een vaste afwijking van de aanvoer op,
+  # dus daar kan de zone gerust 1,0 of breder. 0,3 = het oude gedrag.
+  - platform: template
+    name: "Dode zone aanvoer"
+    id: n_deadband
+    min_value: 0.3
+    max_value: 3
+    step: 0.1
+    initial_value: 0.3
+    optimistic: true
+    restore_value: true
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:arrow-expand-horizontal
+    entity_category: config
+    on_value:
+      then:
+        - lambda: 'id(wp)->set_deadband(x);'
+    web_server:
+      sorting_group_id: grp_instellingen
+      sorting_weight: 5.5
+
   # Vooruitkijken. De compressor werkt traag door: bij stand 3-4 stijgt de
   # aanvoer 1-2 °C per minuut, en wachten tot hij boven het setpoint zit is
   # dan te laat. Met dit aantal minuten wordt de aanvoer beoordeeld zoals hij

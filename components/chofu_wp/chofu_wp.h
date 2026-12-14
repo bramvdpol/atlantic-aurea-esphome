@@ -92,6 +92,11 @@ class ChofuWP : public PollingComponent, public uart::UARTDevice {
   // Niet opschakelen zolang de aanvoer in de laatste 5 minuten meer dan zoveel
   // graden gestegen is: de vorige stap werkt dan nog door.
   void set_rise_limit(float c) { rise_limit_ = c; }
+  // Dode zone rond het aanvoerdoel (±°C): binnen deze zone blijft de stand
+  // staan. Eén stand verschuift de aanvoer al gauw 1-1,5 °C; is de zone smaller
+  // dan dat, dan vindt de regeling geen stand die past en pendelt hij tussen
+  // twee standen. Standaard 0,3 (het oude, vaste gedrag).
+  void set_deadband(float c) { deadband_ = c; }
   // Terugschakelen boven stand 1 hoeft niet de volle stap-interval te wachten:
   // omlaag is de veilige kant. 0 = dezelfde interval als omhoog.
   void set_down_interval(uint32_t ms) { down_interval_ms_ = ms; }
@@ -227,6 +232,7 @@ class ChofuWP : public PollingComponent, public uart::UARTDevice {
   float avg_s_{0.0f};
   float lookahead_min_{0.0f};
   float rise_limit_{0.0f};
+  float deadband_{0.3f};
   bool rise_holding_{false};
   uint32_t down_interval_ms_{0};
   uint32_t stop_delay_ms_{0};
