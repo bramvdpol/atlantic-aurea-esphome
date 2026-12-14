@@ -106,6 +106,12 @@ Assistant en weet je zeker dat je bedrading klopt, vóórdat je een chip gaat
 branden. Het is ook waar je op terugvalt als er iets mis is met de brug: de
 warmtepomp blijft dan gewoon draaien.
 
+**Met een ESP32-S3 SuperMini in plaats van de MiniKit?** Zie
+[`docs/supermini-prototype/`](docs/supermini-prototype/README.md): een bouwbeschrijving
+op gaatjesprint (Engels) met een eigen
+[`aurea-wp-supermini.yaml.example`](aurea-wp-supermini.yaml.example), inclusief een
+optionele koppeling met een kamerthermostaat uit Home Assistant.
+
 Terug naar de volledige opzet is `git checkout aurea-wp.yaml`, gevolgd door
 **`esphome clean aurea-wp.yaml`** — ESPHome kiest zijn bouwmap op de
 apparaatnaam, dus de bouwmap van de vorige variant blijft anders staan en je
@@ -535,6 +541,7 @@ aurea-wp-666/
 ├── avr-brug-v1.yaml                 het stuk van aurea-wp.yaml dat bij AVR v1 hoort (wordt automatisch geladen)
 ├── avr-brug-v2.yaml                 idem voor AVR v2
 ├── aurea-wp-minimaal.yaml.example   alleen de warmtepomp, IC2-voet leeg
+├── aurea-wp-supermini.yaml.example  idem op een ESP32-S3 SuperMini (zie docs/supermini-prototype/)
 ├── secrets.yaml.example    kopieer naar secrets.yaml en vul in
 ├── WIRING.md               bedrading + ASCII-schema
 ├── components/
@@ -545,6 +552,7 @@ aurea-wp-666/
 │   ├── avr-bridge/         de OpenTherm-brug v1: bron + kant-en-klare .hex
 │   └── avr-bridge-v2/      de OpenTherm-brug v2: bron + kant-en-klare .hex
 └── docs/
+    ├── supermini-prototype/      bouwbeschrijving SuperMini op gaatjesprint
     ├── volledige-controlbox.md   het ontwerp van de tweechip-opzet
     ├── avr-v2.md                 de AVR-brug v2
     ├── print-doormeten.md        werklijst voor de meter
