@@ -443,6 +443,68 @@ float ChofuWP::target_supply_(uint32_t now) {
   return clamp(curve + room_gain_ * fout + room_i_, HEAT_MIN_SUPPLY, setpoint_max_);
 }
 
+// Houdt bij of de unit ontdooit. Gemeten op 1-1-2027 (Aurea 5, zes keer): de
+// compressor stopt, ~50 s later komt ID3 byte 8 bit 0 op, die blijft ~4 min
+// staan, en daarna is de aanvoer na nog ~8 min pas terug op peil.
+void ChofuWP::update_defrost_(uint32_t now) {
+  if (defrost_hold_ms_ == 0 || cooling_) {
+    reset_defrost_();
+    return;
+  }
+  const bool melding = status8_ >= 0 && (status8_ & 0x01) != 0;
+  if (!melding)
+    defrost_genegeerd_ = false;
+  if (freq_ >= 20.0f)   // NaN geeft false
+    comp_liep_ = true;
+  const bool gestopt = comp_liep_ && freq_ < 1.0f;
+
+  if (melding && !defrost_genegeerd_ && defrost_fase_ != DF_ONTDOOIEN) {
+    defrost_fase_ = DF_ONTDOOIEN;
+    defrost_fase_ms_ = now;
+    ESP_LOGI(TAG, "Ontdooien begonnen - stand %u vasthouden", stand_);
+    return;
+  }
+
+  switch (defrost_fase_) {
+    case DF_GEEN:
+      if (gestopt && stand_ > 0) {
+        defrost_fase_ = DF_GESTOPT;
+        defrost_fase_ms_ = now;
+        ESP_LOGI(TAG, "Compressor stopt uit zichzelf - stand %u vasthouden", stand_);
+      }
+      break;
+    case DF_GESTOPT:
+      if (freq_ >= 20.0f || now - defrost_fase_ms_ >= DEFROST_STOP_MAX_MS) {
+        ESP_LOGI(TAG, "Compressorstop was geen ontdooien - weer gewoon regelen");
+        defrost_fase_ = DF_GEEN;
+        comp_liep_ = freq_ >= 20.0f;   // niet meteen opnieuw op dezelfde stop
+      }
+      break;
+    case DF_ONTDOOIEN:
+      if (!melding) {
+        defrost_fase_ = DF_HERSTEL;
+        defrost_fase_ms_ = now;
+        comp_liep_ = false;
+        // De koude metingen horen niet in het gemiddelde of de stijging.
+        hist_cnt_ = 0;
+        hist_last_ms_ = 0;
+        ESP_LOGI(TAG, "Ontdooien klaar - stand %u nog %u min niet verhogen", stand_,
+                 (unsigned) (defrost_hold_ms_ / 60000));
+      } else if (now - defrost_fase_ms_ >= DEFROST_MAX_MS) {
+        ESP_LOGW(TAG, "Ontdooimelding staat al %u min - genegeerd", (unsigned) (DEFROST_MAX_MS / 60000));
+        defrost_genegeerd_ = true;
+        reset_defrost_();
+      }
+      break;
+    case DF_HERSTEL:
+      if (now - defrost_fase_ms_ >= defrost_hold_ms_) {
+        ESP_LOGI(TAG, "Herstel na ontdooien voorbij - weer gewoon regelen");
+        defrost_fase_ = DF_GEEN;
+      }
+      break;
+  }
+}
+
 void ChofuWP::run_control_() {
   const uint32_t now = millis();
 
@@ -460,6 +522,7 @@ void ChofuWP::run_control_() {
   if (!system_on_) {
     stand_ = 0;
     sp_eff_ = NAN;
+    reset_defrost_();
     set_reason_("systeem uit");
     return;
   }
@@ -468,6 +531,7 @@ void ChofuWP::run_control_() {
   if (mode_ == MODE_MANUAL) {
     stand_ = clamp<uint8_t>(manual_stand_, 0, max_stand_);
     sp_eff_ = NAN;
+    reset_defrost_();
     set_reason_("handmatig");
     return;
   }
@@ -477,9 +541,12 @@ void ChofuWP::run_control_() {
     if (stand_ != 0)
       ESP_LOGW(TAG, "Geen geldige communicatie - terug naar stand 0");
     stand_ = 0;
+    reset_defrost_();
     set_reason_("geen communicatie met de warmtepomp");
     return;
   }
+
+  this->update_defrost_(now);
 
   if (std::isnan(t_supply_) || std::isnan(t_return_))
     return;  // Nog geen data binnen; huidige stand aanhouden
@@ -577,6 +644,14 @@ void ChofuWP::run_control_() {
         vroeg_remmen = true;
       }
     }
+  }
+
+  // ── Ontdooien ──
+  // Nooit omhoog; omlaag pas weer tijdens het herstel. Geen warmtevraag (sp NaN)
+  // mag altijd afbouwen, en vanuit stand 0 starten blijft gewoon.
+  if (defrost_fase_ != DF_GEEN && stand_ > 0 && !std::isnan(sp)) {
+    if (dir > 0 || defrost_fase_ != DF_HERSTEL)
+      dir = 0;
   }
 
   // ── Stoppen (stand 1 -> 0) met warmtevraag: eerst een tijd achter elkaar willen, en alleen als de

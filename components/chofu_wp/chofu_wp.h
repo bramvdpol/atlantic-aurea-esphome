@@ -97,6 +97,12 @@ class ChofuWP : public PollingComponent, public uart::UARTDevice {
   // dan dat, dan vindt de regeling geen stand die past en pendelt hij tussen
   // twee standen. Standaard 0,3 (het oude, vaste gedrag).
   void set_deadband(float c) { deadband_ = c; }
+  // Ontdooien: houd de stand vast zodra de compressor uit zichzelf stopt, tijdens
+  // het ontdooien en nog zo lang erna. De aanvoer zakt dan naar ~15-20 °C; dat is
+  // geen warmtevraag. Na het ontdooien mag hij binnen deze tijd wel omlaag, niet
+  // omhoog. 0 = uit (het oude gedrag).
+  void set_defrost_hold(uint32_t ms) { defrost_hold_ms_ = ms; }
+  bool get_defrost_holding() const { return defrost_fase_ != DF_GEEN; }
   // Terugschakelen boven stand 1 hoeft niet de volle stap-interval te wachten:
   // omlaag is de veilige kant. 0 = dezelfde interval als omhoog.
   void set_down_interval(uint32_t ms) { down_interval_ms_ = ms; }
@@ -164,6 +170,11 @@ class ChofuWP : public PollingComponent, public uart::UARTDevice {
 
   // ── Regeling ──
   void run_control_();
+  void update_defrost_(uint32_t now);
+  void reset_defrost_() {
+    defrost_fase_ = DF_GEEN;
+    comp_liep_ = false;
+  }
 
   // Timing-constanten (identiek aan de sketches van WackoH/JGC)
   static const uint32_t SEND_DELAY_MS = 99;           // Zenden 99ms na einde RX
@@ -176,6 +187,12 @@ class ChofuWP : public PollingComponent, public uart::UARTDevice {
   // Vooruitkijken: pas eerder terugschakelen als de verwachte aanvoer zoveel
   // graden boven het setpoint uitkomt.
   static constexpr float BRAKE_OVERSHOOT_K = 1.0f;
+  // Ontdooien: de buitenunit meldt het pas ~50 s nadat de compressor gestopt is.
+  // Komt de melding niet binnen STOP_MAX, dan was het geen ontdooien.
+  static const uint32_t DEFROST_STOP_MAX_MS = 180000;
+  // Normaal duurt ontdooien ~4 min. Blijft de melding langer staan, dan is hij
+  // niet te vertrouwen en regelt de unit weer gewoon.
+  static const uint32_t DEFROST_MAX_MS = 15 * 60000;
   // Grenzen van de kamer-nastelling (°C aanvoer).
   static constexpr float ROOM_I_MIN = -8.0f, ROOM_I_MAX = 12.0f;
   // Ondergrens van een doel uit stooklijn of kamertemperatuur: kouder water
@@ -235,6 +252,13 @@ class ChofuWP : public PollingComponent, public uart::UARTDevice {
   float deadband_{0.3f};
   bool rise_holding_{false};
   uint32_t down_interval_ms_{0};
+  // Ontdooien: geen -> compressor gestopt -> ontdooien -> herstel -> geen
+  enum DefrostFase : uint8_t { DF_GEEN, DF_GESTOPT, DF_ONTDOOIEN, DF_HERSTEL };
+  DefrostFase defrost_fase_{DF_GEEN};
+  uint32_t defrost_hold_ms_{0};
+  uint32_t defrost_fase_ms_{0};    // begin van de huidige fase
+  bool comp_liep_{false};          // compressor draaide sinds de vorige stop
+  bool defrost_genegeerd_{false};  // melding bleef te lang staan; wachten tot hij weg is
   uint32_t stop_delay_ms_{0};
   uint32_t stop_wish_ms_{0};   // sinds wanneer de regeling onafgebroken naar 0 wil (0 = niet)
   bool stop_hold_{false};      // alleen voor de logregel

@@ -1039,6 +1039,31 @@ number:
       sorting_group_id: grp_instellingen
       sorting_weight: 5.5
 
+  # Ontdooien: de aanvoer zakt dan kort naar 15-20 °C. Zonder deze instelling ziet
+  # de regeling dat als warmtevraag en schakelt hij stand na stand op. Nu blijft de
+  # stand staan zodra de compressor stopt, tijdens het ontdooien en nog zoveel
+  # minuten erna (omlaag mag dan wel). 0 = uit. Neem minstens 6 min: dan kan
+  # "Opschakelen pas onder stijging" het daarna overnemen.
+  - platform: template
+    name: "Stand vasthouden na ontdooien"
+    id: n_defrost_hold
+    min_value: 0
+    max_value: 30
+    step: 1
+    initial_value: 10
+    optimistic: true
+    restore_value: true
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:snowflake-melt
+    entity_category: config
+    on_value:
+      then:
+        - lambda: 'id(wp)->set_defrost_hold((uint32_t) (x * 60000.0f));'
+    web_server:
+      sorting_group_id: grp_instellingen
+      sorting_weight: 5.6
+
   # Vooruitkijken. De compressor werkt traag door: bij stand 3-4 stijgt de
   # aanvoer 1-2 °C per minuut, en wachten tot hij boven het setpoint zit is
   # dan te laat. Met dit aantal minuten wordt de aanvoer beoordeeld zoals hij
@@ -2405,6 +2430,14 @@ binary_sensor:
     web_server:
       sorting_group_id: grp_wp
       sorting_weight: 13
+
+  - platform: template
+    name: "Stand vastgehouden (ontdooien)"
+    lambda: 'return id(wp)->get_defrost_holding();'
+    icon: mdi:snowflake-melt
+    web_server:
+      sorting_group_id: grp_wp
+      sorting_weight: 13.5
 
   - platform: template
     name: "Communicatie"
